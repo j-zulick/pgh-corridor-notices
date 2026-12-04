@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pittsburgh Corridor Notices</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #192d37; background: #eef3f4; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  main { margin: auto; max-width: 66rem; padding: clamp(1rem, 5vw, 3.75rem); }
+  header { border-top: 5px solid #22636f; padding: 1rem 0; }
+  h1 { font-size: clamp(2rem, 6vw, 3.3rem); line-height: 1.1; letter-spacing: -.04em; margin: .2rem 0 .6rem; }
+  h2 { margin: 0 0 .4rem; font-size: 1.4rem; line-height: 1.25; }
+  h3 { margin: 0; font-size: 1.04rem; }
+  p { margin: .4rem 0 .8rem; }
+  header p { max-width: 60ch; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 1rem; align-items: start; }
+  form, section, details { border: 1px solid #c3d0d3; border-radius: .7rem; padding: 1.15rem; background: #fff; }
+  section { border-top: 4px solid #22636f; }
+  section[data-state="unknown"], section[data-state="conflict"] { border-top-color: #ac5c07; }
+  label { display: block; font-weight: 640; margin-top: .75rem; }
+  select, input, button { display: block; min-width: 0; min-height: 44px; font: inherit; border: 1px solid #667b81; border-radius: .3rem; padding: .32rem .5rem; color: inherit; background: white; }
+  select, input { width: 100%; }
+  button { margin-top: .9rem; background: #205665; color: white; font-weight: 650; cursor: pointer; }
+  :focus-visible { outline: 3px solid #1057a0; outline-offset: 3px; }
+  .window { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .75fr); gap: .5rem; }
+  ol { list-style: none; padding: 0; margin: .9rem 0; }
+  li { border-left: 3px solid #bccbd0; padding: .45rem .65rem; margin: .35rem 0; overflow-wrap: anywhere; }
+  li[data-impact="closed"], li[data-impact="restricted"] { border-color: #9e451f; background: #fcf0e9; }
+  small { display: block; color: #435c65; }
+  a { color: #0c5266; }
+  details { margin-top: 1rem; }
+  summary { font-weight: 700; cursor: pointer; }
+  @media (max-width: 47rem) { .layout { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<main>
+  <header>
+    <h1>Pittsburgh Corridor Notices</h1>
+    <p>Check which part of Charles Anderson Bridge affects a trip between the Oakland and Schenley Park approaches.</p>
+  </header>
+  <div class="layout">
+    <form id="trip">
+      <h2>Check a trip</h2>
+      <label>Notice set <select id="scenario"><option value="city">Archived City notices</option><option value="partial">Fictional partial closure</option><option value="conflict">Fictional conflicting notices</option></select></label>
+      <label>Direction <select id="direction"><option value="park">Oakland toward Schenley Park</option><option value="oakland">Schenley Park toward Oakland</option></select></label>
+      <label>Travel mode <select id="mode"><option value="walk">Walking</option><option value="stepfree">Step-free travel</option><option value="bike">Biking</option><option value="drive">Driving</option></select></label>
+      <div class="window">
+        <label>Trip date <input type="date" id="date" required></label>
+        <label>Time (Eastern) <input type="time" id="time" value="10:00" required></label>
+      </div>
+      <button type="submit">Check notices</button>
+    </form>
+    <section id="decision" aria-labelledby="status">
+      <div role="status" aria-atomic="true">
+        <small id="provenance"></small>
+        <h2 id="status"></h2>
+        <p id="summary"></p>
+      </div>
+      <ol id="segments" aria-label="Segments in travel order"></ol>
+      <div id="alternatives">
+        <h3 id="detour-heading">Official detour</h3>
+        <p id="detour"></p>
+        <a id="detour-source" hidden>Read the issuing notice</a>
+      </div>
+    </section>
+  </div>
+  <details>
+    <summary>Sources and coverage</summary>
+    <p>City notices were checked December 4, 2026. This offline copy covers one bridge. An unknown result leaves current access open for verification. A project estimate never proves that a segment reopened.</p>
+    <ul>
+      <li><a href="https://www.pittsburghpa.gov/News-articles/Homepage/Construction-Begins-On-Charles-Anderson-Memorial-Bridge-Rehabilitation-Project">City groundbreaking and vehicle closure history</a></li>
+      <li><a href="https://engage.pittsburghpa.gov/charles-anderson-bridge/november-2024-project-update">November 30, 2024 City notice and pedestrian detour</a></li>
+      <li><a href="https://engage.pittsburghpa.gov/charles-anderson-bridge/february-2026-project-update">February 1, 2026 City schedule update</a></li>
+      <li><a href="https://engage.pittsburghpa.gov/charles-anderson-bridge/july-2026-project-update">July 22, 2026 City construction update</a></li>
+    </ul>
+  </details>
+</main>
+<script id="corridor-data">
+const project = 'https://engage.pittsburghpa.gov/charles-anderson-bridge';
+const notices = {
+  cityVehicle: 'https://www.pittsburghpa.gov/News-articles/Homepage/Construction-Begins-On-Charles-Anderson-Memorial-Bridge-Rehabilitation-Project',
+  cityActive: project + '/november-2024-project-update',
+  cityDelay: project + '/february-2026-project-update',
+  cityWork: project + '/july-2026-project-update'
+};
+const segments = [
+  ['oakland', 'Oakland approach'], ['span', 'Charles Anderson Bridge span'], ['park', 'Schenley Park approach']
+];
+const scenarios = {
+  city: {
+    label: 'Historical City record · checked Dec 4, 2026',
+    date: '2026-12-04',
+    historicalThrough: '2026-07-22',
+    estimate: 'The November 2026 target was superseded. On February 1, 2026 the City said 2028 was the earliest possible reopening. On July 22 it placed deck reconstruction in spring 2028. A reopening day remains unverified.',
+    notices: [
+      { segment: 'span', modes: ['drive'], directions: ['park', 'oakland'], start: '2023-02-01', impact: 'closed', source: notices.cityVehicle, window: 'Vehicle closure began Feb 1, 2023' },
+      { segment: 'span', modes: ['walk', 'stepfree', 'bike'], directions: ['park', 'oakland'], start: '2024-11-04', impact: 'closed', source: notices.cityActive, window: 'Walking and biking closure began Nov 4, 2024' }
+    ],
+    detours: [
+      { segment: 'span', modes: ['walk', 'stepfree'], directions: ['park', 'oakland'], source: notices.cityActive, stairs: null, route: ['Dawson Street', 'South Bouquet Street', 'Roberto Clemente Drive', 'Schenley Drive', 'Panther Hollow Road'] }
+    ]
+  },
+  partial: {
+    label: 'Fictional notice · practice only',
+    date: '2026-10-06',
+    notices: [
+      { segment: 'park', modes: ['walk', 'stepfree'], directions: ['park'], start: '2026-10-06T09:00', end: '2026-10-06T15:00', impact: 'restricted', window: 'Oct 6, 2026, 09:00–15:00 ET · eastbound only' }
+    ],
+    detours: [
+      { segment: 'park', modes: ['walk', 'stepfree'], directions: ['park'], stairs: true, route: ['Example Walk', 'Fixture Steps', 'Demo Path'] }
+    ]
+  },
+  conflict: {
+    label: 'Fictional notices · practice only',
+    date: '2026-10-06',
+    notices: [
+      { segment: 'span', modes: ['bike'], directions: ['park'], start: '2026-10-06T09:00', end: '2026-10-06T15:00', impact: 'closed', window: 'Example notice A · Oct 6, 09:00–15:00 ET' },
+      { segment: 'span', modes: ['bike'], directions: ['park'], start: '2026-10-06T09:00', end: '2026-10-06T15:00', impact: 'open', window: 'Example notice B · Oct 6, 09:00–15:00 ET' }
+    ],
+    detours: []
+  }
+};
+</script>
+<script id="corridor-engine">
+const matches = (notice, input) => notice.modes.includes(input.mode) && notice.directions.includes(input.direction);
+const validDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+function evaluateTrip(input) {
+  const set = scenarios[input.scenario];
+  if (!set || !validDay(input.date) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.time)
+      || !['park', 'oakland'].includes(input.direction) || !['walk', 'stepfree', 'bike', 'drive'].includes(input.mode)) {
+    return { state: 'unknown', title: 'Trip details needed', summary: 'Choose a direction, mode, date and time.', segments: [], detour: 'A detour requires a matched notice.' };
+  }
+
+  const instant = input.date + 'T' + input.time;
+  const stale = Boolean(set.historicalThrough && input.date > set.historicalThrough);
+  const ordered = input.direction === 'park' ? segments : [...segments].reverse();
+  const rows = ordered.map(([id, label]) => {
+    const matched = set.notices.filter(notice => notice.segment === id && matches(notice, input)
+      && instant >= notice.start && (!notice.end || instant < notice.end));
+    const impacts = new Set(matched.map(notice => notice.impact));
+    const impact = impacts.size > 1 ? 'conflict' : stale ? 'unknown' : matched[0]?.impact ?? 'unknown';
+    return { id, label, impact, notices: matched };
+  });
+
+  const conflict = rows.some(row => row.impact === 'conflict');
+  const affected = rows.filter(row => ['closed', 'restricted'].includes(row.impact));
+  const path = !conflict && set.detours.find(detour => affected.some(row => row.id === detour.segment) && matches(detour, input));
+  let detour = stale ? 'Confirm any detour with a current City notice.' : 'No matching detour in these notices.';
+  if (conflict) detour = 'Resolve the notices with the issuing authority before using a detour.';
+  if (path) {
+    const route = path.source ? path.route.join(', ') : path.route.join(' → ');
+    if (input.mode === 'stepfree') {
+      detour = path.stairs ? 'The listed walking detour has stairs. No step-free detour is verified.'
+        : 'The City lists a walking detour. Step-free access is unverified.';
+    } else {
+      detour = route + (path.stairs ? ' · Includes stairs.' : ' · Streets listed by the City. Verify turns and step-free access.');
+    }
+  }
+  const state = conflict ? 'conflict' : affected.length ? 'affected' : 'unknown';
+  const title = conflict ? 'Notices conflict' : affected.length ? 'Part of this trip is affected' : 'Access is unknown';
+  const summary = stale ? 'Stale for this trip date. Last dated City update in this snapshot was July 22, 2026. ' + set.estimate
+    : conflict ? 'The same segment, direction, mode and time have different instructions.'
+    : affected.length ? 'Check the affected segment below. Other segments have unknown status.'
+    : 'No matching affected segment in this notice set.';
+  return { state, title, summary, label: set.label, segments: rows, detour, detourSource: path?.source };
+}
+</script>
+<script>
+const el = id => document.getElementById(id);
+const controls = ['scenario', 'direction', 'mode', 'date', 'time'];
+const impactLabels = { closed: 'Closed', restricted: 'Restricted', conflict: 'Conflicting notices', open: 'Open in a matched notice', unknown: 'Unknown' };
+function showTrip() {
+  const input = Object.fromEntries(controls.map(id => [id, el(id).value]));
+  const decision = evaluateTrip(input);
+  el('decision').dataset.state = decision.state;
+  el('status').textContent = decision.title;
+  el('summary').textContent = decision.summary;
+  el('provenance').textContent = decision.label ?? '';
+  el('detour-heading').textContent = input.scenario === 'city' ? 'Official detour' : 'Fictional detour';
+  el('detour').textContent = decision.detour;
+  const source = el('detour-source');
+  source.hidden = !decision.detourSource;
+  if (decision.detourSource) source.href = decision.detourSource;
+  else source.removeAttribute('href');
+
+  const rows = decision.segments.map(segment => {
+    const row = document.createElement('li');
+    row.dataset.impact = segment.impact;
+    const title = document.createElement('strong');
+    title.textContent = segment.label + ' · ' + impactLabels[segment.impact];
+    row.append(title);
+    for (const notice of segment.notices) {
+      const detail = document.createElement('small');
+      detail.textContent = notice.window;
+      if (notice.source) {
+        const link = document.createElement('a');
+        link.href = notice.source;
+        link.textContent = 'City source';
+        detail.append(' · ', link);
+      }
+      row.append(detail);
+    }
+    return row;
+  });
+  el('segments').replaceChildren(...rows);
+}
+el('trip').addEventListener('submit', event => {
+  event.preventDefault();
+  el('alternatives').hidden = false;
+  showTrip();
+});
+el('trip').addEventListener('input', () => {
+  el('status').textContent = 'Trip details updated';
+  el('summary').textContent = 'Check notices to refresh the result.';
+  el('provenance').textContent = '';
+  el('decision').dataset.state = '';
+  el('segments').replaceChildren();
+  el('alternatives').hidden = true;
+});
+function loadScenario() {
+  const scenario = el('scenario').value;
+  el('date').value = scenarios[scenario].date;
+  el('mode').value = scenario === 'conflict' ? 'bike' : 'walk';
+  el('direction').value = 'park';
+  el('time').value = '10:00';
+  el('alternatives').hidden = false;
+  showTrip();
+}
+el('scenario').addEventListener('change', loadScenario);
+loadScenario();
+</script>
+</html>
